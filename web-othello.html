@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>オセロ</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Space+Mono:wght@400;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --green:   #1a5c38;
+    --green-l: #246b42;
+    --line:    #0f3d25;
+    --ivory:   #f5f0e8;
+    --black:   #111111;
+    --white:   #f8f5ef;
+    --gold:    #c8a84b;
+    --shadow:  rgba(0,0,0,0.45);
+    --hint:    rgba(200,168,75,0.35);
+  }
+
+  body {
+    background: var(--black);
+    color: var(--ivory);
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    gap: 20px;
+  }
+
+  h1 {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(1.6rem, 4vw, 2.4rem);
+    letter-spacing: 0.18em;
+    color: var(--gold);
+    text-transform: uppercase;
+  }
+
+  /* Score bar */
+  .scorebar {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    font-family: 'Space Mono', monospace;
+  }
+  .score-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 8px 18px;
+  }
+  .score-chip .disc {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .score-chip .disc.black { background: #111; border: 2px solid #555; }
+  .score-chip .disc.white { background: #f8f5ef; border: 2px solid #aaa; }
+  .score-chip .num {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--ivory);
+    min-width: 2ch;
+    text-align: right;
+  }
+  .turn-label {
+    font-size: 0.75rem;
+    color: var(--gold);
+    letter-spacing: 0.1em;
+    text-align: center;
+    min-width: 80px;
+  }
+
+  /* Board */
+  .board-wrap {
+    position: relative;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 2px;
+    background: var(--line);
+    border: 3px solid var(--line);
+    border-radius: 4px;
+    box-shadow: 0 12px 48px var(--shadow);
+    width: min(92vw, 480px);
+    height: min(92vw, 480px);
+  }
+  .cell {
+    background: var(--green);
+    cursor: pointer;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.1s;
+  }
+  .cell:hover { background: var(--green-l); }
+  .cell.hint::after {
+    content: '';
+    width: 28%;
+    height: 28%;
+    border-radius: 50%;
+    background: var(--hint);
+    border: 2px solid var(--gold);
+  }
+  .disc-el {
+    width: 78%;
+    height: 78%;
+    border-radius: 50%;
+    position: absolute;
+    transition: transform 0.28s ease;
+    transform-style: preserve-3d;
+  }
+  .disc-el.black {
+    background: radial-gradient(circle at 35% 30%, #555, #111 70%);
+    box-shadow: 2px 3px 8px rgba(0,0,0,0.7);
+  }
+  .disc-el.white {
+    background: radial-gradient(circle at 35% 30%, #fff, #ccc 70%);
+    box-shadow: 2px 3px 8px rgba(0,0,0,0.5);
+  }
+  .disc-el.flip {
+    animation: flip 0.28s ease forwards;
+  }
+  @keyframes flip {
+    0%   { transform: scaleX(1); }
+    50%  { transform: scaleX(0); }
+    100% { transform: scaleX(1); }
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    padding: 10px 22px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  button:active { transform: scale(0.97); }
+  .btn-primary {
+    background: var(--gold);
+    color: #111;
+    font-weight: 700;
+  }
+  .btn-secondary {
+    background: transparent;
+    color: var(--ivory);
+    border: 1px solid #444;
+  }
+  .btn-secondary.active {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+
+  /* Status */
+  .status {
+    font-size: 0.85rem;
+    color: #888;
+    letter-spacing: 0.08em;
+    min-height: 1.4em;
+    text-align: center;
+  }
+  .status.highlight { color: var(--gold); }
+
+  /* Modal */
+  .modal-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.75);
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 36px 40px;
+    text-align: center;
+    max-width: 320px;
+    width: 90%;
+  }
+  .modal h2 {
+    font-family: 'Space Mono', monospace;
+    font-size: 1.4rem;
+    color: var(--gold);
+    margin-bottom: 8px;
+  }
+  .modal p { color: #aaa; margin-bottom: 24px; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+
+<h1>OTHELLO</h1>
+
+<div class="scorebar">
+  <div class="score-chip">
+    <div class="disc black"></div>
+    <span class="num" id="score-black">2</span>
+  </div>
+  <div class="turn-label" id="turn-label">黒の番</div>
+  <div class="score-chip">
+    <div class="disc white"></div>
+    <span class="num" id="score-white">2</span>
+  </div>
+</div>
+
+<div class="board-wrap">
+  <div class="board" id="board"></div>
+</div>
+
+<div class="status" id="status">クリックして石を置いてください</div>
+
+<div class="controls">
+  <button class="btn-primary" id="btn-new">新しいゲーム</button>
+  <button class="btn-secondary" id="btn-hint">ヒント表示</button>
+  <button class="btn-secondary" id="btn-cpu">vs CPU: OFF</button>
+</div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h2 id="modal-title">ゲーム終了</h2>
+    <p id="modal-body"></p>
+    <button class="btn-primary" onclick="newGame()">もう一度プレイ</button>
+  </div>
+</div>
+
+<script>
+const DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+let board, current, showHints, cpuMode, animating;
+
+function newGame() {
+  board = Array.from({length:8}, () => Array(8).fill(0));
+  board[3][3] = 1; board[4][4] = 1;
+  board[3][4] = 2; board[4][3] = 2;
+  current = 2; // 2=black, 1=white
+  animating = false;
+  document.getElementById('modal').classList.remove('open');
+  render();
+  setStatus('クリックして石を置いてください');
+}
+
+function inBounds(r,c){ return r>=0&&r<8&&c>=0&&c<8; }
+
+function getFlips(bd, r, c, player) {
+  if (bd[r][c] !== 0) return [];
+  const opp = player===2 ? 1 : 2;
+  const flips = [];
+  for (const [dr,dc] of DIRS) {
+    let path = [];
+    let nr=r+dr, nc=c+dc;
+    while (inBounds(nr,nc) && bd[nr][nc]===opp) {
+      path.push([nr,nc]); nr+=dr; nc+=dc;
+    }
+    if (path.length && inBounds(nr,nc) && bd[nr][nc]===player) {
+      flips.push(...path);
+    }
+  }
+  return flips;
+}
+
+function validMoves(bd, player) {
+  const moves = [];
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++)
+    if (getFlips(bd,r,c,player).length) moves.push([r,c]);
+  return moves;
+}
+
+function place(r, c) {
+  if (animating) return;
+  const flips = getFlips(board, r, c, current);
+  if (!flips.length) return;
+
+  animating = true;
+  board[r][c] = current;
+  flips.forEach(([fr,fc]) => { board[fr][fc] = current; });
+  render(flips, [r,c]);
+
+  setTimeout(() => {
+    animating = false;
+    current = current===2 ? 1 : 2;
+    checkTurn();
+  }, 350);
+}
+
+function checkTurn() {
+  const moves = validMoves(board, current);
+  if (moves.length) {
+    updateTurnLabel();
+    if (cpuMode && current===1) { setTimeout(cpuMove, 500); }
+    return;
+  }
+  // pass
+  const opp = current===2?1:2;
+  if (validMoves(board, opp).length) {
+    setStatus(`${current===2?'黒':'白'}はパスします`);
+    setTimeout(()=>{
+      current = opp;
+      updateTurnLabel();
+      if (cpuMode && current===1) setTimeout(cpuMove,500);
+    }, 900);
+  } else {
+    endGame();
+  }
+}
+
+function cpuMove() {
+  // Simple heuristic: corners > edges > max flips
+  const moves = validMoves(board, 1);
+  if (!moves.length) return;
+  const corners = moves.filter(([r,c])=>(r===0||r===7)&&(c===0||c===7));
+  const edges   = moves.filter(([r,c])=>r===0||r===7||c===0||c===7);
+  const pool = corners.length ? corners : edges.length ? edges : moves;
+  pool.sort((a,b)=>getFlips(board,b[0],b[1],1).length - getFlips(board,a[0],a[1],1).length);
+  place(pool[0][0], pool[0][1]);
+}
+
+function scores() {
+  let b=0,w=0;
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
+    if(board[r][c]===2) b++;
+    if(board[r][c]===1) w++;
+  }
+  return {b,w};
+}
+
+function endGame() {
+  const {b,w} = scores();
+  let title, body;
+  if (b>w) { title='黒の勝利！'; body=`黒 ${b} — 白 ${w}`; }
+  else if (w>b) { title='白の勝利！'; body=`白 ${w} — 黒 ${b}`; }
+  else { title='引き分け！'; body=`${b} — ${w}`; }
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').textContent = body;
+  document.getElementById('modal').classList.add('open');
+}
+
+function updateTurnLabel() {
+  document.getElementById('turn-label').textContent = current===2 ? '黒の番' : '白の番';
+  setStatus('');
+}
+
+function setStatus(msg, hi=false) {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = 'status' + (hi?' highlight':'');
+}
+
+function render(flipped=[], placed=null) {
+  const hints = showHints ? validMoves(board, current).map(([r,c])=>`${r},${c}`) : [];
+  const {b,w} = scores();
+  document.getElementById('score-black').textContent = b;
+  document.getElementById('score-white').textContent = w;
+
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+  for (let r=0;r<8;r++) for (let c=0;c<8;c++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    const val = board[r][c];
+    if (val) {
+      const disc = document.createElement('div');
+      disc.className = 'disc-el ' + (val===2?'black':'white');
+      const isFlip = flipped.some(([fr,fc])=>fr===r&&fc===c);
+      const isPlaced = placed && placed[0]===r && placed[1]===c;
+      if (isFlip || isPlaced) disc.classList.add('flip');
+      cell.appendChild(disc);
+    } else if (hints.includes(`${r},${c}`)) {
+      cell.classList.add('hint');
+    }
+    cell.addEventListener('click', ()=>place(r,c));
+    boardEl.appendChild(cell);
+  }
+}
+
+// Controls
+document.getElementById('btn-new').addEventListener('click', newGame);
+
+document.getElementById('btn-hint').addEventListener('click', ()=>{
+  showHints = !showHints;
+  const btn = document.getElementById('btn-hint');
+  btn.textContent = showHints ? 'ヒント: ON' : 'ヒント表示';
+  btn.classList.toggle('active', showHints);
+  render();
+});
+
+document.getElementById('btn-cpu').addEventListener('click', ()=>{
+  cpuMode = !cpuMode;
+  const btn = document.getElementById('btn-cpu');
+  btn.textContent = cpuMode ? 'vs CPU: ON' : 'vs CPU: OFF';
+  btn.classList.toggle('active', cpuMode);
+  if (cpuMode && current===1 && !animating) setTimeout(cpuMove,300);
+});
+
+newGame();
+</script>
+</body>
+</html>
